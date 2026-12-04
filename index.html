@@ -36,6 +36,13 @@
     background: var(--deep); transition: opacity .3s; }
   .yukleniyor.gizli { opacity: 0; pointer-events: none; }
   [hidden] { display: none !important; }
+  #bildirim-bandi { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 10;
+    background: var(--navy); color: var(--text); border-radius: 14px; padding: 14px; display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 8px 28px rgba(0,0,0,.35); max-width: 520px; margin: 0 auto; }
+  #bildirim-bandi .yazi { flex: 1; font-size: 14px; line-height: 1.4; }
+  #bildirim-bandi .yazi b { display: block; font-size: 15px; }
+  #bildirim-bandi button { height: 40px; padding: 0 14px; font-size: 14px; }
+  #bildirim-bandi .kapat { background: transparent; color: var(--muted); padding: 0 6px; font-size: 20px; }
 </style>
 </head>
 <body>
@@ -56,6 +63,12 @@
 
 <div class="yukleniyor" id="yukleniyor" hidden>
   <img src="icon-192.png" width="72" height="72" alt="Yükleniyor">
+</div>
+
+<div id="bildirim-bandi" role="dialog" aria-label="Bildirimler" hidden>
+  <div class="yazi"><b>Bildirimleri açın</b>Onay bekleyen işler telefonunuza gelsin.</div>
+  <button type="button" id="bildirim-ac">Aç</button>
+  <button type="button" class="kapat" id="bildirim-sonra" aria-label="Sonra">×</button>
 </div>
 
 <iframe id="uygulama" title="fincosto" hidden allow="camera; clipboard-write"></iframe>
@@ -99,7 +112,9 @@
     // Adreste ?f= yoksa ekle: "Ana ekrana ekle" bu adresi kaydeder, böylece
     // ana ekrandaki ikon her açılışta doğru firmayla başlar (iPhone dahil).
     var q = new URLSearchParams(location.search);
-    if (q.get('f') !== firma || q.get('gir')) history.replaceState(null, '', location.pathname + '?f=' + encodeURIComponent(firma));
+    var git = q.get('git') || '';
+    if (/^[a-zA-Z]{1,40}$/.test(git)) fr.src += '&git=' + git;
+    if (q.get('f') !== firma || q.get('gir') || q.get('git')) history.replaceState(null, '', location.pathname + '?f=' + encodeURIComponent(firma));
   }
 
   function firmaSor() {
@@ -124,6 +139,63 @@
     if (!f) return;
     kaydet(ANAHTAR, f);
     location.href = location.pathname + '?f=' + encodeURIComponent(f) + '&gir=' + encodeURIComponent(hedef.searchParams.get('gir') || '');
+  });
+
+  // ── Anlık bildirimler ──
+  // Uygulama (Apps Script çerçevesi) giriş sonrası açık anahtarı gönderir; burada izin istenir ve abone olunur,
+  // cihaz anahtarı + bildirim adresi uygulamaya geri verilir (uygulama kullanıcıya kaydeder). Service worker,
+  // bildirim gelince mesajı cihaz anahtarıyla sunucudan alır (ayar önbellekte).
+  var CIHAZ = 'fincosto_cihaz', SONRA = 'fincosto_bildirim_sonra';
+  var bk = { kaynak: null, koken: '', vapid: '' };
+  function bildirimDestek() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function cihazSir() {
+    var s = oku(CIHAZ);
+    if (!/^[a-f0-9]{64}$/.test(s)) {
+      var b = new Uint8Array(32); crypto.getRandomValues(b);
+      s = Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      kaydet(CIHAZ, s);
+    }
+    return s;
+  }
+  function b64uBayt(s) {
+    var b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+    var o = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o;
+  }
+  function ayniBayt(a, b) { if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+  function abone(yeni) {
+    var anahtar = b64uBayt(bk.vapid);
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (sub) {
+        var k = sub && sub.options && sub.options.applicationServerKey;
+        if (sub && k && !ayniBayt(new Uint8Array(k), anahtar)) return sub.unsubscribe().then(function () { return null; });
+        return sub;
+      }).then(function (sub) { return sub || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: anahtar }); });
+    }).then(function (sub) {
+      var sir = cihazSir();
+      return caches.open('fincosto-ayar').then(function (c) {
+        return c.put('ayar.json', new Response(JSON.stringify({ sir: sir, url: UYGULAMA_URL })));
+      }).then(function () {
+        if (bk.kaynak) bk.kaynak.postMessage({ fincosto: 'bildirim-kayit', anahtar: sir, tur: 'web', adres: sub.endpoint, yeni: !!yeni }, bk.koken);
+      });
+    }).catch(function () {});
+  }
+  function bantGizle() { document.getElementById('bildirim-bandi').hidden = true; }
+  document.getElementById('bildirim-ac').addEventListener('click', function () {
+    bantGizle();
+    Promise.resolve(Notification.requestPermission()).then(function (izin) {
+      if (izin === 'granted') abone(true); else kaydet(SONRA, String(Date.now()));
+    });
+  });
+  document.getElementById('bildirim-sonra').addEventListener('click', function () { bantGizle(); kaydet(SONRA, String(Date.now())); });
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (!d || d.fincosto !== 'bildirim' || d.islem !== 'durum' || typeof d.vapid !== 'string') return;
+    var host = ''; try { host = new URL(e.origin).hostname; } catch (_) { return; }
+    if (!/\.googleusercontent\.com$/.test(host) || !bildirimDestek()) return;
+    bk.kaynak = e.source; bk.koken = e.origin; bk.vapid = d.vapid;
+    if (Notification.permission === 'granted') abone(false);
+    else if (Notification.permission === 'default' && Date.now() - (parseInt(oku(SONRA), 10) || 0) > 7 * 864e5)
+      document.getElementById('bildirim-bandi').hidden = false;
   });
 
   var firma = firmaBul();
