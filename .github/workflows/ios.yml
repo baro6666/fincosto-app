@@ -113,7 +113,8 @@ jobs:
           APP=$(ls -d "$P"/Payload/*.app)
           codesign -dvv "$APP" 2>&1 | grep -E 'Authority|TeamIdentifier|Identifier=' || true
           codesign -d -r- "$APP" 2>&1 | tail -1
-          codesign -d --entitlements - "$APP" 2>&1 | grep -A1 -E 'get-task-allow|beta-reports' || true
+          codesign -d --entitlements - "$APP" 2>&1 | grep -A1 -E 'get-task-allow|beta-reports|aps-environment' || true
+          codesign -d --entitlements - "$APP" 2>&1 | grep -q aps-environment || { echo "::error::İmzada aps-environment yok (anlık bildirim çalışmaz)"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$APP"
           (cd "$P" && zip -qry fincosto.ipa Payload)
           echo "IPA=$P/fincosto.ipa" >> "$GITHUB_ENV"

@@ -51,6 +51,13 @@ def hazirla(csr_yolu, klasor):
     bl = [b for b in bl if b['attributes']['identifier'] == bundle]
     if not bl:
         raise SystemExit('Paket kimliği bulunamadı: ' + bundle)
+    # Anlık bildirim yeteneği (profilde aps-environment olsun diye); varsa dokunulmaz
+    yet = _istek('GET', f"/bundleIds/{bl[0]['id']}/bundleIdCapabilities")['data']
+    if not any(y['attributes'].get('capabilityType') == 'PUSH_NOTIFICATIONS' for y in yet):
+        _istek('POST', '/bundleIdCapabilities', {'data': {'type': 'bundleIdCapabilities',
+                                                          'attributes': {'capabilityType': 'PUSH_NOTIFICATIONS'},
+                                                          'relationships': {'bundleId': {'data': {'type': 'bundleIds', 'id': bl[0]['id']}}}}})
+        print('Anlık bildirim yeteneği açıldı')
     ad = 'fincosto CI ' + time.strftime('%Y%m%d%H%M%S')
     prof = _istek('POST', '/profiles', {'data': {'type': 'profiles', 'attributes': {'name': ad, 'profileType': 'IOS_APP_STORE'},
                                                 'relationships': {

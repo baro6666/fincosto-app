@@ -146,7 +146,20 @@
   // cihaz anahtarı + bildirim adresi uygulamaya geri verilir (uygulama kullanıcıya kaydeder). Service worker,
   // bildirim gelince mesajı cihaz anahtarıyla sunucudan alır (ayar önbellekte).
   var CIHAZ = 'fincosto_cihaz', SONRA = 'fincosto_bildirim_sonra';
-  var bk = { kaynak: null, koken: '', vapid: '' };
+  var bk = { kaynak: null, koken: '', vapid: '', yeni: false };
+  // iPhone uygulaması (yerel, WKWebView): Web Push yok, APNs jetonu uygulamadan gelir
+  var YEREL = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.fincosto);
+  function yerel(m) { try { window.webkit.messageHandlers.fincosto.postMessage(m); } catch (_) {} }
+  window.fincostoYerel = function (d) {
+    if (!d || !YEREL) return;
+    if (d.islem === 'durum') {
+      if (d.izin === 'default' && Date.now() - (parseInt(oku(SONRA), 10) || 0) > 7 * 864e5)
+        document.getElementById('bildirim-bandi').hidden = false;
+    } else if (d.islem === 'jeton' && /^[a-f0-9]{64,200}$/.test(String(d.jeton || '')) && bk.kaynak) {
+      bk.kaynak.postMessage({ fincosto: 'bildirim-kayit', anahtar: cihazSir(), tur: 'apns', adres: d.jeton, yeni: bk.yeni }, bk.koken);
+      bk.yeni = false;
+    }
+  };
   function bildirimDestek() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
   function cihazSir() {
     var s = oku(CIHAZ);
@@ -182,6 +195,7 @@
   function bantGizle() { document.getElementById('bildirim-bandi').hidden = true; }
   document.getElementById('bildirim-ac').addEventListener('click', function () {
     bantGizle();
+    if (YEREL) { bk.yeni = true; yerel({ islem: 'bildirim-iste' }); return; }
     Promise.resolve(Notification.requestPermission()).then(function (izin) {
       if (izin === 'granted') abone(true); else kaydet(SONRA, String(Date.now()));
     });
@@ -191,7 +205,14 @@
     var d = e.data;
     if (!d || d.fincosto !== 'bildirim' || d.islem !== 'durum' || typeof d.vapid !== 'string') return;
     var host = ''; try { host = new URL(e.origin).hostname; } catch (_) { return; }
-    if (!/\.googleusercontent\.com$/.test(host) || !bildirimDestek()) return;
+    if (!/\.googleusercontent\.com$/.test(host)) return;
+    if (YEREL) {
+      if (!d.apns) return;   // sunucuda APNs anahtarı yoksa izin sorulmaz
+      bk.kaynak = e.source; bk.koken = e.origin; bk.vapid = d.vapid;
+      yerel({ islem: 'bildirim-durum' });
+      return;
+    }
+    if (!bildirimDestek()) return;
     bk.kaynak = e.source; bk.koken = e.origin; bk.vapid = d.vapid;
     if (Notification.permission === 'granted') abone(false);
     else if (Notification.permission === 'default' && Date.now() - (parseInt(oku(SONRA), 10) || 0) > 7 * 864e5)
