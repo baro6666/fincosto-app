@@ -58,7 +58,9 @@ def surum(app_id, yalniz_duzenlenebilir=False):
 
 def app_info(app_id):
     infos = istek('GET', f'/v1/apps/{app_id}/appInfos')['data']
-    return [i for i in infos if i['attributes'].get('appStoreState') != 'READY_FOR_SALE'][0] if infos else None
+    # Düzenlenebilir (yayında olmayan) bilgi kaydı; yalnız yayındaki varsa o (yeni sürüm açılınca yenisi oluşur)
+    duz = [i for i in infos if i['attributes'].get('appStoreState') != 'READY_FOR_SALE']
+    return (duz or infos or [None])[0]
 
 
 def durum():
