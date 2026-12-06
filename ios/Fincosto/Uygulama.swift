@@ -1,20 +1,25 @@
 import UIKit
 import WebKit
+import UserNotifications
 
 // fincosto iOS uygulaması: app.fincosto.com kabuğunu tam ekran açar.
 // Uygulamanın kendisi web'de çalışır; burası yalnız yerel çerçeve (yenileme, çevrimdışı ekranı,
-// harici bağlantılar, açılır pencereler, kamera / fotoğraf erişimi).
+// harici bağlantılar, açılır pencereler, kamera / fotoğraf erişimi, anlık bildirimler).
+// Bildirimler (APNs): kabuk sayfası window.webkit.messageHandlers.fincosto ile izin / jeton ister,
+// jeton window.fincostoYerel({islem:'jeton'}) ile sayfaya verilir, sayfa kullanıcıya kaydeder.
+// Bildirime dokununca https://app.fincosto.com/?f=<firma>&git=<kart> açılır.
 
 let ANA_ADRES = URL(string: "https://app.fincosto.com/")!
 let LACIVERT = UIColor(red: 0x0E / 255, green: 0x1D / 255, blue: 0x33 / 255, alpha: 1)
 let ALTIN = UIColor(red: 0xC9 / 255, green: 0xA2 / 255, blue: 0x4A / 255, alpha: 1)
 
 @main
-class AppDelegate: UIResponder, UIApplicationDelegate {
+class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.backgroundColor = LACIVERT
         w.rootViewController = AnaEkran()
@@ -32,9 +37,49 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
         return false
     }
+
+    // ── Anlık bildirimler ──
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        let jeton = deviceToken.map { String(format: "%02x", $0) }.joined()
+        (window?.rootViewController as? AnaEkran)?.jetonGeldi(jeton)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {}
+
+    // Uygulama açıkken gelen bildirim de gösterilir
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if #available(iOS 14.0, *) { completionHandler([.banner, .list, .sound]) } else { completionHandler([.alert, .sound]) }
+    }
+
+    // Bildirime dokununca ilgili firma ve kart açılır
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        let bilgi = response.notification.request.content.userInfo
+        let firma = (bilgi["firma"] as? String) ?? ""
+        let kart = (bilgi["kart"] as? String) ?? ""
+        var c = URLComponents(url: ANA_ADRES, resolvingAgainstBaseURL: false)!
+        var q: [URLQueryItem] = []
+        if firma.range(of: "^[a-zA-Z0-9_]{1,40}$", options: .regularExpression) != nil { q.append(URLQueryItem(name: "f", value: firma)) }
+        if kart.range(of: "^[a-zA-Z]{1,40}$", options: .regularExpression) != nil { q.append(URLQueryItem(name: "git", value: kart)) }
+        if !q.isEmpty, let ana = window?.rootViewController as? AnaEkran {
+            c.queryItems = q
+            if let url = c.url { ana.ac(url) }
+        }
+        completionHandler()
+    }
 }
 
-class AnaEkran: UIViewController, WKNavigationDelegate, WKUIDelegate {
+// WKUserContentController betik işleyicisini zayıf tutar (döngüsel bağ olmasın)
+class ZayifIsleyici: NSObject, WKScriptMessageHandler {
+    weak var hedef: WKScriptMessageHandler?
+    init(_ hedef: WKScriptMessageHandler) { self.hedef = hedef }
+    func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
+        hedef?.userContentController(u, didReceive: m)
+    }
+}
+
+class AnaEkran: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var web: WKWebView!
     private let cevrimdisi = UIView()
     private let yukleniyor = UIActivityIndicatorView(style: .large)
@@ -51,6 +96,7 @@ class AnaEkran: UIViewController, WKNavigationDelegate, WKUIDelegate {
         ayar.allowsInlineMediaPlayback = true
         ayar.defaultWebpagePreferences.allowsContentJavaScript = true
         ayar.preferences.javaScriptCanOpenWindowsAutomatically = true
+        ayar.userContentController.add(ZayifIsleyici(self), name: "fincosto")
 
         web = WKWebView(frame: .zero, configuration: ayar)
         web.navigationDelegate = self
@@ -143,6 +189,43 @@ class AnaEkran: UIViewController, WKNavigationDelegate, WKUIDelegate {
     }
 
     @objc private func tekrarDene() { ac(web.url ?? ANA_ADRES) }
+
+    // ── Anlık bildirimler: kabuk sayfasıyla konuşma ──
+    // {islem:'bildirim-durum'} → izin durumu (izin verilmişse jeton da yenilenir)
+    // {islem:'bildirim-iste'}  → sistem izni sorulur, verilirse jeton alınır
+    func userContentController(_ u: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.host == ANA_ADRES.host,
+              let d = m.body as? [String: Any], let islem = d["islem"] as? String else { return }
+        let merkez = UNUserNotificationCenter.current()
+        if islem == "bildirim-durum" {
+            merkez.getNotificationSettings { a in
+                let izin: String
+                switch a.authorizationStatus {
+                case .authorized, .provisional, .ephemeral: izin = "granted"
+                case .denied: izin = "denied"
+                default: izin = "default"
+                }
+                DispatchQueue.main.async {
+                    self.sayfayaYaz(["islem": "durum", "izin": izin])
+                    if izin == "granted" { UIApplication.shared.registerForRemoteNotifications() }
+                }
+            }
+        } else if islem == "bildirim-iste" {
+            merkez.requestAuthorization(options: [.alert, .sound, .badge]) { verildi, _ in
+                DispatchQueue.main.async {
+                    self.sayfayaYaz(["islem": "durum", "izin": verildi ? "granted" : "denied"])
+                    if verildi { UIApplication.shared.registerForRemoteNotifications() }
+                }
+            }
+        }
+    }
+
+    func jetonGeldi(_ jeton: String) { sayfayaYaz(["islem": "jeton", "jeton": jeton]) }
+
+    private func sayfayaYaz(_ veri: [String: String]) {
+        guard let b = try? JSONSerialization.data(withJSONObject: veri), let j = String(data: b, encoding: .utf8) else { return }
+        web.evaluateJavaScript("window.fincostoYerel && window.fincostoYerel(" + j + ")", completionHandler: nil)
+    }
 
     // ── Gezinme ──
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

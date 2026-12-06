@@ -47,10 +47,12 @@ def uygulama():
     return d[0]
 
 
-def surum(app_id):
+def surum(app_id, yalniz_duzenlenebilir=False):
     v = istek('GET', f'/v1/apps/{app_id}/appStoreVersions?filter[platform]=IOS&limit=5')['data']
     duzenlenebilir = [x for x in v if x['attributes']['appStoreState'] in
                       ('PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY')]
+    if yalniz_duzenlenebilir:
+        return (duzenlenebilir or [None])[0]
     return (duzenlenebilir or v or [None])[0]
 
 
@@ -118,7 +120,7 @@ def _yerel(liste, locale):
 def doldur(metin_yolu):
     m = json.load(open(metin_yolu, encoding='utf-8'))
     a = uygulama(); aid = a['id']; dil = m.get('dil', 'tr')
-    v = surum(aid)
+    v = surum(aid, True)   # yayındaki sürüm düzenlenemez: yoksa metin.json'daki sürüm numarasıyla yenisi açılır
     if not v:
         v = istek('POST', '/v1/appStoreVersions', {'data': {'type': 'appStoreVersions', 'attributes': {'platform': 'IOS', 'versionString': m['surum']},
                   'relationships': {'app': {'data': {'type': 'apps', 'id': aid}}}}})['data']
@@ -130,6 +132,8 @@ def doldur(metin_yolu):
         ls = istek('GET', f'/v1/appStoreVersions/{vid}/appStoreVersionLocalizations')['data']
         at = {'description': t['aciklama'], 'keywords': t['anahtar'], 'supportUrl': m['destek'], 'marketingUrl': m.get('pazarlama'),
               'promotionalText': t.get('tanitim')}
+        if t.get('yenilikler') and m['surum'] != '1.0':   # ilk sürümde "Yenilikler" alanı yok
+            at['whatsNew'] = t['yenilikler']
         mevcut = _yerel(ls, loc)
         if mevcut:
             istek('PATCH', f"/v1/appStoreVersionLocalizations/{mevcut[0]['id']}", {'data': {'type': 'appStoreVersionLocalizations', 'id': mevcut[0]['id'], 'attributes': at}})
@@ -262,7 +266,9 @@ def iptal():
 
 
 def gonder():
-    a = uygulama(); v = surum(a['id'])
+    a = uygulama(); v = surum(a['id'], True)
+    if not v:
+        raise SystemExit('Gönderilecek düzenlenebilir sürüm yok (önce "doldur" çalıştırın)')
     istek('PATCH', f"/v1/apps/{a['id']}", {'data': {'type': 'apps', 'id': a['id'], 'attributes': {
         'contentRightsDeclaration': 'DOES_NOT_USE_THIRD_PARTY_CONTENT'}}})
     print('İçerik hakları beyanı: üçüncü taraf içerik yok')
