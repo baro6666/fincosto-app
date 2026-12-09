@@ -42,6 +42,14 @@
   .not { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0; }
   .qr { background: #fff; border-radius: 16px; padding: 14px; width: 220px; }
   .qr img { width: 100%; display: block; }
+  .btn svg { width: 22px; height: 22px; flex: none; }
+  .liste { display: flex; flex-direction: column; gap: 10px; }
+  .sosyal { display: flex; justify-content: center; gap: 14px; }
+  .sosyal a { width: 50px; height: 50px; border-radius: 50%; border: 1.5px solid var(--line); display: flex;
+    align-items: center; justify-content: center; color: var(--text); }
+  .sosyal a:active, .sosyal a:hover { border-color: var(--gold); }
+  .sosyal svg { width: 22px; height: 22px; }
+  .baslik-kucuk { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; text-align: center; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -56,7 +64,7 @@
   <section class="kutu" id="magaza" hidden>
     <h2 id="magaza-baslik">Uygulamayı indirin</h2>
     <a class="btn" id="magaza-btn" href="#">İndir</a>
-    <a class="btn ikincil" id="ac-btn-1" href="../">Tarayıcıda aç</a>
+    <a id="ac-btn-1" href="../" hidden></a>
   </section>
 
   <!-- iPhone: Safari ile ana ekrana ekleme -->
@@ -87,7 +95,19 @@
     <h2>Telefonunuzla okutun</h2>
     <div class="qr" style="margin:0 auto 14px"><img id="qr-img" src="../magaza/qr/fincosto-indir-qr.svg" alt="İndirme QR kodu"></div>
     <p class="not" style="margin-bottom:14px">Telefonun kamerasını QR koda tutun, çıkan bağlantıya dokunun.</p>
-    <a class="btn ikincil" id="ac-btn-4" href="../">Bilgisayarda aç</a>
+    <a id="ac-btn-4" href="../" hidden></a>
+  </section>
+
+  <!-- Her cihazda: web girişi ve diğer mağaza -->
+  <section class="kutu liste" id="baglantilar">
+    <a class="btn ikincil" id="web-btn" href="../"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>Web'den giriş · app.fincosto.com</a>
+    <a class="btn ikincil" id="as-btn" href="#" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.3 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>App Store'dan indir</a>
+    <a class="btn ikincil" id="gp-btn" href="#" hidden><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 2.6v18.8c0 .4.4.6.7.4l10.6-9.4c.2-.2.2-.6 0-.8L4.7 2.2c-.3-.2-.7 0-.7.4zM17.2 9.6l-2.1 1.9 2.1 1.9 3-1.6c.5-.3.5-.9 0-1.2z"/></svg>Google Play'den indir</a>
+  </section>
+
+  <section id="sosyal-kutu" hidden style="width:100%">
+    <p class="baslik-kucuk">Bize ulaşın · takip edin</p>
+    <div class="sosyal" id="sosyal"></div>
   </section>
 
   <p class="not">Giriş için işletmenizin size verdiği <b>firma kodu</b> ve kişisel <b>PIN</b>'iniz gerekir.</p>
@@ -96,7 +116,15 @@
 (function () {
   // ── Mağaza bağlantıları: uygulama yayına girince doldurun; basılı QR kod değişmez ──
   var PLAY_URL = '';      // ör. 'https://play.google.com/store/apps/details?id=com.fincosto.app.twa'
-  var APPSTORE_URL = '';  // ör. 'https://apps.apple.com/tr/app/fincosto/id0000000000'
+  var APPSTORE_URL = 'https://apps.apple.com/tr/app/fincosto/id6836051295';
+  // Sosyal hesaplar: boş bırakılan görünmez
+  var SOSYAL = {
+    web: 'https://fincosto.com',
+    instagram: 'https://www.instagram.com/fincosto',
+    facebook: 'https://www.facebook.com/fincosto',
+    linkedin: 'https://www.linkedin.com/company/fincosto',
+    eposta: 'mailto:info@fincosto.com'
+  };
   // ─────────────────────────────────────────────────────────────────────────────
 
   function duzelt(f) { return String(f || '').toLowerCase().replace(/[^a-z0-9_]/g, ''); }
@@ -104,7 +132,7 @@
   var firma = duzelt(q.get('f'));
   try { if (firma) localStorage.setItem('fincosto_firma', firma); else firma = duzelt(localStorage.getItem('fincosto_firma')); } catch (_) {}
   var acUrl = '../' + (firma ? '?f=' + encodeURIComponent(firma) : '');
-  ['ac-btn-1', 'ac-btn-2', 'ac-btn-3', 'ac-btn-4'].forEach(function (id) { document.getElementById(id).href = acUrl; });
+  ['ac-btn-1', 'ac-btn-2', 'ac-btn-3', 'ac-btn-4', 'web-btn'].forEach(function (id) { document.getElementById(id).href = acUrl; });
   if (firma) { document.getElementById('firma').hidden = false; document.getElementById('firma-ad').textContent = firma; }
 
   var ua = navigator.userAgent || '';
@@ -118,6 +146,28 @@
     document.getElementById('magaza-baslik').textContent = baslik;
     var b = document.getElementById('magaza-btn'); b.href = url; b.textContent = etiket;
   }
+  // Her cihazda: mağaza düğmeleri (üstte zaten gösterilen hariç) ve sosyal hesaplar
+  var ustteAs = ios && APPSTORE_URL, ustteGp = android && !ios && PLAY_URL;
+  if (APPSTORE_URL && !ustteAs) { var a = document.getElementById('as-btn'); a.href = APPSTORE_URL; a.hidden = false; }
+  if (PLAY_URL && !ustteGp) { var g = document.getElementById('gp-btn'); g.href = PLAY_URL; g.hidden = false; }
+  var IKON = {
+    web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+    eposta: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+    instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
+    facebook: '<path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8z"/>',
+    linkedin: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/>'
+  };
+  var ADI = { web: 'fincosto.com', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', eposta: 'E-posta: info@fincosto.com' };
+  var sos = document.getElementById('sosyal'), sayi = 0;
+  Object.keys(SOSYAL).forEach(function (k) {
+    if (!SOSYAL[k]) return;
+    var l = document.createElement('a');
+    l.href = SOSYAL[k]; if (k !== 'eposta') { l.target = '_blank'; l.rel = 'noopener'; } l.setAttribute('aria-label', ADI[k]); l.title = ADI[k];
+    l.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + IKON[k] + '</svg>';
+    sos.appendChild(l); sayi++;
+  });
+  if (sayi) document.getElementById('sosyal-kutu').hidden = false;
+
   if (ios && APPSTORE_URL) magaza(APPSTORE_URL, 'App Store\'dan indirin', 'App Store\'da aç');
   else if (ios) document.getElementById('ios').hidden = false;
   else if (android && PLAY_URL) magaza(PLAY_URL, 'Google Play\'den indirin', 'Google Play\'de aç');

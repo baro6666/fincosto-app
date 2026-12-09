@@ -57,6 +57,7 @@ Basılı QR her zaman **https://app.fincosto.com/indir** adresine gider (firmaya
 hazır gelir). Sayfa (`indir/index.html`) telefonu tanır: mağaza bağlantısı tanımlıysa App Store / Google Play'e, değilse
 iPhone'da "Ana Ekrana Ekle", Android'de "Uygulamayı yükle" adımlarına, bilgisayarda QR'a yönlendirir. Uygulamalar mağazaya
 çıkınca yalnız sayfadaki `PLAY_URL` / `APPSTORE_URL` doldurulur; **basılı QR değişmez**.
+Sticker (matbaa PDF'i, 2 mm taşma payı; 70×90 ve 60×60 mm, slogan "İşletmeniz cebinizde. · Okut, indir, yönet."): `python3 magaza/sticker-uret.py [firmakodu]` (önce qr-uret.py).
 Üretim: `python3 magaza/qr-uret.py [firmakodu]` → `magaza/qr/` (QR .svg/.png, A5 afiş .png/.pdf).
 
 ## App Store kaydı (API)
