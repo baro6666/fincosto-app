@@ -106,7 +106,7 @@
   </section>
 
   <section id="sosyal-kutu" hidden style="width:100%">
-    <p class="baslik-kucuk">Bizi takip edin</p>
+    <p class="baslik-kucuk">Bize ulaşın · takip edin</p>
     <div class="sosyal" id="sosyal"></div>
   </section>
 
@@ -119,9 +119,11 @@
   var APPSTORE_URL = 'https://apps.apple.com/tr/app/fincosto/id6836051295';
   // Sosyal hesaplar: boş bırakılan görünmez
   var SOSYAL = {
-    instagram: '',  // ör. 'https://www.instagram.com/fincosto'
-    facebook: '',   // ör. 'https://www.facebook.com/fincosto'
-    linkedin: ''    // ör. 'https://www.linkedin.com/company/fincosto'
+    web: 'https://fincosto.com',
+    instagram: 'https://www.instagram.com/fincosto',
+    facebook: 'https://www.facebook.com/fincosto',
+    linkedin: 'https://www.linkedin.com/company/fincosto',
+    eposta: 'mailto:info@fincosto.com'
   };
   // ─────────────────────────────────────────────────────────────────────────────
 
@@ -149,16 +151,18 @@
   if (APPSTORE_URL && !ustteAs) { var a = document.getElementById('as-btn'); a.href = APPSTORE_URL; a.hidden = false; }
   if (PLAY_URL && !ustteGp) { var g = document.getElementById('gp-btn'); g.href = PLAY_URL; g.hidden = false; }
   var IKON = {
+    web: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+    eposta: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
     instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/>',
     facebook: '<path d="M14 8h3V4h-3a4 4 0 0 0-4 4v3H7v4h3v6h4v-6h3l1-4h-4V8z"/>',
     linkedin: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 10v7M8 7v.01M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/>'
   };
-  var ADI = { instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn' };
+  var ADI = { web: 'fincosto.com', instagram: 'Instagram', facebook: 'Facebook', linkedin: 'LinkedIn', eposta: 'E-posta: info@fincosto.com' };
   var sos = document.getElementById('sosyal'), sayi = 0;
   Object.keys(SOSYAL).forEach(function (k) {
     if (!SOSYAL[k]) return;
     var l = document.createElement('a');
-    l.href = SOSYAL[k]; l.target = '_blank'; l.rel = 'noopener'; l.setAttribute('aria-label', ADI[k]);
+    l.href = SOSYAL[k]; if (k !== 'eposta') { l.target = '_blank'; l.rel = 'noopener'; } l.setAttribute('aria-label', ADI[k]); l.title = ADI[k];
     l.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + IKON[k] + '</svg>';
     sos.appendChild(l); sayi++;
   });
